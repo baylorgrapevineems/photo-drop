@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Photo Drop</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f5;
+      color: #1a1a1a;
+      min-height: 100vh;
+    }
+
+    /* ── Login overlay ── */
+    #login-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    #login-overlay.hidden { display: none; }
+
+    .login-box {
+      background: #fff;
+      border-radius: 16px;
+      padding: 40px 36px;
+      width: 340px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+      text-align: center;
+    }
+    .login-box h2 { font-size: 1.4rem; margin-bottom: 6px; }
+    .login-box p { color: #666; font-size: 0.9rem; margin-bottom: 24px; }
+    .login-box input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1.5px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+      margin-bottom: 14px;
+      transition: border-color 0.15s;
+    }
+    .login-box input:focus { border-color: #4f46e5; }
+    .login-box button {
+      width: 100%;
+      padding: 12px;
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .login-box button:hover { background: #4338ca; }
+    #login-error { color: #dc2626; font-size: 0.85rem; margin-top: 10px; min-height: 18px; }
+
+    /* ── Main layout ── */
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e5e7eb;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { font-size: 1.2rem; font-weight: 700; flex: 1; }
+    header .count { color: #666; font-size: 0.9rem; }
+    header button {
+      padding: 8px 18px;
+      border-radius: 8px;
+      border: 1.5px solid #d1d5db;
+      background: #fff;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    header button:hover { background: #f3f4f6; }
+    header button.danger { border-color: #fca5a5; color: #dc2626; }
+    header button.danger:hover { background: #fef2f2; }
+    header button.primary {
+      background: #4f46e5;
+      color: #fff;
+      border-color: #4f46e5;
+    }
+    header button.primary:hover { background: #4338ca; }
+
+    main { padding: 28px; }
+
+    #empty-state {
+      text-align: center;
+      padding: 80px 20px;
+      color: #888;
+      display: none;
+    }
+    #empty-state .icon { font-size: 3rem; margin-bottom: 12px; }
+    #empty-state p { font-size: 1rem; }
+
+    #photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+    }
+
+    .photo-card {
+      background: #fff;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #e5e7eb;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      transition: box-shadow 0.15s, transform 0.15s;
+    }
+    .photo-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); transform: translateY(-2px); }
+
+    .photo-card .thumb-wrap {
+      width: 100%;
+      aspect-ratio: 1;
+      overflow: hidden;
+      background: #f0f0f0;
+      cursor: zoom-in;
+    }
+    .photo-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.2s;
+    }
+    .photo-card:hover img { transform: scale(1.03); }
+
+    .photo-card .card-body {
+      padding: 10px 12px;
+    }
+    .photo-card .card-name {
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 2px;
+    }
+    .photo-card .card-meta {
+      font-size: 0.72rem;
+      color: #888;
+      margin-bottom: 10px;
+    }
+    .card-actions { display: flex; gap: 6px; }
+    .card-actions button {
+      flex: 1;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1.5px solid #e5e7eb;
+      background: #fff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .card-actions .btn-dl { color: #4f46e5; border-color: #c7d2fe; }
+    .card-actions .btn-dl:hover { background: #eef2ff; }
+    .card-actions .btn-del { color: #dc2626; border-color: #fca5a5; }
+    .card-actions .btn-del:hover { background: #fef2f2; }
+
+    /* ── Lightbox ── */
+    #lightbox {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 20px;
+    }
+    #lightbox.open { display: flex; }
+    #lightbox img {
+      max-width: 100%;
+      max-height: 90vh;
+      border-radius: 10px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+      object-fit: contain;
+    }
+    #lightbox-close {
+      position: absolute;
+      top: 20px;
+      right: 24px;
+      color: #fff;
+      font-size: 2rem;
+      cursor: pointer;
+      background: none;
+      border: none;
+      line-height: 1;
+      opacity: 0.8;
+      transition: opacity 0.15s;
+    }
+    #lightbox-close:hover { opacity: 1; }
+    #lightbox-dl {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #fff;
+      color: #1a1a1a;
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 10px 28px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      opacity: 0.92;
+    }
+    #lightbox-dl:hover { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <!-- Login overlay -->
+  <div id="login-overlay">
+    <div class="login-box">
+      <h2>Admin Login</h2>
+      <p>Enter the admin password to view uploaded photos.</p>
+      <input type="password" id="pwd-input" placeholder="Password" />
+      <button id="login-btn">Sign in</button>
+      <div id="login-error"></div>
+    </div>
+  </div>
+
+  <!-- Main app (shown after login) -->
+  <header>
+    <h1>Photo Drop &mdash; Admin</h1>
+    <span class="count" id="photo-count"></span>
+    <button id="refresh-btn">Refresh</button>
+    <button class="danger" id="logout-btn">Log out</button>
+  </header>
+
+  <main>
+    <div id="empty-state">
+      <div class="icon">📭</div>
+      <p>No photos uploaded yet.</p>
+    </div>
+    <div id="photo-grid"></div>
+  </main>
+
+  <!-- Lightbox -->
+  <div id="lightbox">
+    <button id="lightbox-close">&times;</button>
+    <img id="lightbox-img" src="" alt="" />
+    <button id="lightbox-dl">Download</button>
+  </div>
+
+  <script>
+    const loginOverlay = document.getElementById('login-overlay');
+    const pwdInput = document.getElementById('pwd-input');
+    const loginBtn = document.getElementById('login-btn');
+    const loginError = document.getElementById('login-error');
+    const photoGrid = document.getElementById('photo-grid');
+    const photoCount = document.getElementById('photo-count');
+    const emptyState = document.getElementById('empty-state');
+    const refreshBtn = document.getElementById('refresh-btn');
+    const logoutBtn = document.getElementById('logout-btn');
+    const lightbox = document.getElementById('lightbox');
+    const lightboxImg = document.getElementById('lightbox-img');
+    const lightboxClose = document.getElementById('lightbox-close');
+    const lightboxDl = document.getElementById('lightbox-dl');
+
+    let lightboxDlUrl = null;
+    let lightboxName = null;
+
+    // ── Login ──────────────────────────────────────────────────────────────────
+
+    async function doLogin() {
+      loginError.textContent = '';
+      loginBtn.disabled = true;
+      try {
+        const res = await fetch('/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pwdInput.value })
+        });
+        if (res.ok) {
+          loginOverlay.classList.add('hidden');
+          loadPhotos();
+        } else {
+          loginError.textContent = 'Wrong password.';
+          pwdInput.select();
+        }
+      } catch {
+        loginError.textContent = 'Network error.';
+      }
+      loginBtn.disabled = false;
+    }
+
+    loginBtn.addEventListener('click', doLogin);
+    pwdInput.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+    logoutBtn.addEventListener('click', async () => {
+      await fetch('/admin/logout', { method: 'POST' });
+      loginOverlay.classList.remove('hidden');
+      pwdInput.value = '';
+    });
+
+    // ── Photo list ─────────────────────────────────────────────────────────────
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1048576).toFixed(1) + ' MB';
+    }
+
+    function formatDate(iso) {
+      const d = new Date(iso);
+      return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    // ── Actions ────────────────────────────────────────────────────────────────
+
+    function downloadPhoto(downloadUrl, name) {
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = name;
+      a.click();
+    }
+
+    async function deletePhoto(url, name, card) {
+      if (!confirm(`Delete "${name}"?`)) return;
+      const res = await fetch('/admin/photos', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
+      if (res.ok) {
+        card.remove();
+        const remaining = photoGrid.querySelectorAll('.photo-card').length;
+        photoCount.textContent = remaining + ' photo' + (remaining !== 1 ? 's' : '');
+        if (remaining === 0) emptyState.style.display = 'block';
+      } else {
+        alert('Delete failed.');
+      }
+    }
+
+    function makeCard(p) {
+      const card = document.createElement('div');
+      card.className = 'photo-card';
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'thumb-wrap';
+      const img = document.createElement('img');
+      img.src = p.url;
+      img.alt = p.name;
+      img.loading = 'lazy';
+      thumbWrap.appendChild(img);
+      thumbWrap.addEventListener('click', () => openLightbox(p.url, p.downloadUrl, p.name));
+
+      const body = document.createElement('div');
+      body.className = 'card-body';
+      const displayName = p.name.replace(/^\d+-\d+-/, '');
+      body.innerHTML = `
+        <div class="card-name" title="${p.name}">${displayName}</div>
+        <div class="card-meta">${formatSize(p.size)} &bull; ${formatDate(p.uploaded)}</div>
+      `;
+
+      const actions = document.createElement('div');
+      actions.className = 'card-actions';
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'btn-dl';
+      dlBtn.textContent = 'Download';
+      dlBtn.addEventListener('click', () => downloadPhoto(p.downloadUrl, p.name));
+      const delBtn = document.createElement('button');
+      delBtn.className = 'btn-del';
+      delBtn.textContent = 'Delete';
+      delBtn.addEventListener('click', () => deletePhoto(p.url, p.name, card));
+      actions.append(dlBtn, delBtn);
+      body.appendChild(actions);
+      card.append(thumbWrap, body);
+      return card;
+    }
+
+    function renderPhotos(photos) {
+      photoGrid.innerHTML = '';
+      photoCount.textContent = photos.length + ' photo' + (photos.length !== 1 ? 's' : '');
+      if (photos.length === 0) {
+        emptyState.style.display = 'block';
+        return;
+      }
+      emptyState.style.display = 'none';
+      photos.forEach(p => photoGrid.appendChild(makeCard(p)));
+    }
+
+    async function loadPhotos() {
+      try {
+        const res = await fetch('/admin/photos');
+        if (res.status === 401) { loginOverlay.classList.remove('hidden'); return; }
+        renderPhotos(await res.json());
+      } catch {
+        photoCount.textContent = 'Error loading photos';
+      }
+    }
+
+    refreshBtn.addEventListener('click', loadPhotos);
+
+    // ── Lightbox ───────────────────────────────────────────────────────────────
+
+    function openLightbox(url, downloadUrl, name) {
+      lightboxDlUrl = downloadUrl;
+      lightboxName = name;
+      lightboxImg.src = url;
+      lightbox.classList.add('open');
+    }
+
+    lightboxClose.addEventListener('click', () => lightbox.classList.remove('open'));
+    lightbox.addEventListener('click', e => { if (e.target === lightbox) lightbox.classList.remove('open'); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') lightbox.classList.remove('open'); });
+
+    lightboxDl.addEventListener('click', () => {
+      if (lightboxDlUrl) downloadPhoto(lightboxDlUrl, lightboxName);
+    });
+
+    // ── Check if already logged in ─────────────────────────────────────────────
+    fetch('/admin/photos').then(res => {
+      if (res.ok) {
+        loginOverlay.classList.add('hidden');
+        res.json().then(renderPhotos);
+      }
+    });
+  </script>
+</body>
+</html>
